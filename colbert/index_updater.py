@@ -216,9 +216,8 @@ class IndexUpdater:
         pid_start = self.first_new_pid
         emb_start = self.first_new_emb
         pid_last = len(self.searcher.ranker.doclens)
-        emb_last = (
-            emb_start + torch.sum(self.searcher.ranker.doclens[pid_start:]).item()
-        )
+        num_new_embeddings = torch.sum(self.searcher.ranker.doclens[pid_start:]).item()
+        emb_last = emb_start + num_new_embeddings
 
         # First populate the last chunk
         if last_chunk_capacity > 0:
@@ -256,9 +255,7 @@ class IndexUpdater:
         # Update metadata
         print_message("#> Updating metadata for added passages...")
         self.metadata["num_chunks"] = curr_num_chunks
-        self.metadata["num_embeddings"] += torch.sum(
-            self.searcher.ranker.doclens
-        ).item()
+        self.metadata["num_embeddings"] += num_new_embeddings
         metadata_path = os.path.join(self.index_path, "metadata.json")
         with open(metadata_path, "w") as output_metadata:
             ujson.dump(self.metadata, output_metadata)
@@ -288,7 +285,8 @@ class IndexUpdater:
             )
             ivf, ivf_lengths = optimize_ivf(ivf, ivf_lengths, self.index_path)
 
-        self.curr_ivf = ivf
+        # Optimized IVF files can include zero padding for strided lookups.
+        self.curr_ivf = ivf[:ivf_lengths.sum().item()]
         self.curr_ivf_lengths = ivf_lengths
 
     def _load_metadata(self):
