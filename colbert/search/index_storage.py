@@ -98,8 +98,9 @@ class IndexScorer(IndexLoader, CandidateGeneration):
                 assert filtered_pids.dtype == pids.dtype, f"filtered_pids.dtype={filtered_pids.dtype}, pids.dtype={pids.dtype}"
                 assert filtered_pids.device == pids.device, f"filtered_pids.device={filtered_pids.device}, pids.device={pids.device}"
                 pids = filtered_pids
-                if len(pids) == 0:
-                    return [], []
+
+            if len(pids) == 0:
+                return [], []
 
             scores, pids = self.score_pids(config, Q, pids, centroid_scores)
 

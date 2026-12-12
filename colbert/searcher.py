@@ -128,4 +128,5 @@ class Searcher:
 
         pids, scores = self.ranker.rank(self.config, Q, filter_fn=filter_fn, pids=pids)
 
-        return pids[:k], list(range(1, k+1)), scores[:k]
+        pids = pids[:k]
+        return pids, list(range(1, len(pids) + 1)), scores[:k]
