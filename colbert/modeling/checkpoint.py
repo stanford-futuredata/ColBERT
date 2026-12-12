@@ -94,7 +94,7 @@ class Checkpoint(ColBERT):
                 D = super().doc(*args, **kw_args)
 
                 if to_cpu:
-                    return (D[0].cpu(), *D[1:]) if isinstance(D, tuple) else D.cpu()
+                    return tuple(t.cpu() for t in D) if isinstance(D, tuple) else D.cpu()
 
                 return D
 
@@ -134,10 +134,15 @@ class Checkpoint(ColBERT):
         assert keep_dims in [True, False, "flatten"]
         assert clustering_mode in ["hierarchical"]
 
+        if bsize is None and keep_dims == "flatten":
+            bsize = len(docs)
+
         if bsize:
             text_batches, reverse_indices = self.doc_tokenizer.tensorize(
                 docs, bsize=bsize
             )
+            if to_cpu:
+                reverse_indices = reverse_indices.cpu()
 
             returned_text = []
             if return_tokens:
@@ -174,7 +179,7 @@ class Checkpoint(ColBERT):
                 D = D.view(-1, self.colbert_config.dim)
                 D = D[mask.bool().flatten()].cpu()
 
-                if pool_factor > 1:
+                if pool_factor is not None and pool_factor > 1:
                     print(f"Clustering tokens with a pool factor of {pool_factor}")
                     D, doclens = pool_embeddings_hierarchical(
                         D,
