@@ -86,6 +86,16 @@ class CollectionIndexer():
         '''
         if self.config.resume:
             if self._try_load_plan():
+                has_codec = self.saver.try_load_codec()
+                has_samples = all(
+                    os.path.exists(os.path.join(self.config.index_path_, f'sample.{r}.pt'))
+                    for r in range(self.nranks)
+                )
+                if not has_codec and not has_samples:
+                    # Resuming before the codec was saved and sample.*.pt files are missing:
+                    # re-sample embeddings so train() has sample files and num_sample_embs.
+                    sampled_pids = self._sample_pids()
+                    self._sample_embeddings(sampled_pids)
                 if self.verbose > 1:
                     Run().print_main(f"#> Loaded plan from {self.plan_path}:")
                     Run().print_main(f"#> num_chunks = {self.num_chunks}")
@@ -248,19 +258,29 @@ class CollectionIndexer():
         print_memory_stats(f'***1*** \t RANK:{self.rank}')
 
         # TODO: Allocate a float16 array. Load the samples from disk, copy to array.
-        sample = torch.empty(self.num_sample_embs, self.config.dim, dtype=torch.float16)
+        if hasattr(self, 'num_sample_embs'):
+            sample = torch.empty(self.num_sample_embs, self.config.dim, dtype=torch.float16)
 
-        offset = 0
-        for r in range(self.nranks):
-            sub_sample_path = os.path.join(self.config.index_path_, f'sample.{r}.pt')
-            sub_sample = torch.load(sub_sample_path)
-            os.remove(sub_sample_path)
+            offset = 0
+            for r in range(self.nranks):
+                sub_sample_path = os.path.join(self.config.index_path_, f'sample.{r}.pt')
+                sub_sample = torch.load(sub_sample_path)
+                os.remove(sub_sample_path)
 
-            endpos = offset + sub_sample.size(0)
-            sample[offset:endpos] = sub_sample
-            offset = endpos
+                endpos = offset + sub_sample.size(0)
+                sample[offset:endpos] = sub_sample
+                offset = endpos
 
-        assert endpos == sample.size(0), (endpos, sample.size())
+            assert endpos == sample.size(0), (endpos, sample.size())
+        else:
+            sub_samples = []
+            for r in range(self.nranks):
+                sub_sample_path = os.path.join(self.config.index_path_, f'sample.{r}.pt')
+                sub_sample = torch.load(sub_sample_path)
+                os.remove(sub_sample_path)
+                sub_samples.append(sub_sample)
+            sample = torch.cat(sub_samples, dim=0)
+            self.num_sample_embs = sample.size(0)
 
         print_memory_stats(f'***2*** \t RANK:{self.rank}')
 
