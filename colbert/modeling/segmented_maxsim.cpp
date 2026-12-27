@@ -27,13 +27,21 @@ void* max(void* args) {
     int start = max_args->tid * ndocs_per_thread;
     int end = std::min((max_args->tid + 1) * ndocs_per_thread, max_args->ndocs);
 
+    if (start >= end) return nullptr;
+
     auto max_scores_offset =
         max_args->max_scores + (start * max_args->nquery_vectors);
     auto scores_offset =
         max_args->scores + (max_args->offsets[start] * max_args->nquery_vectors);
 
     for (int i = start; i < end; i++) {
-        for (int j = 0; j < max_args->lengths[i]; j++) {
+        // Seed each nonempty segment with an actual token. Zero would
+        // incorrectly win when all similarities for a query token are negative.
+        if (max_args->lengths[i] > 0) {
+            std::copy_n(scores_offset, max_args->nquery_vectors, max_scores_offset);
+            scores_offset += max_args->nquery_vectors;
+        }
+        for (int j = 1; j < max_args->lengths[i]; j++) {
             std::transform(max_scores_offset,
                            max_scores_offset + max_args->nquery_vectors,
                            scores_offset, max_scores_offset,
